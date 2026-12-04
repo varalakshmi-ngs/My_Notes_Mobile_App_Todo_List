@@ -1,4 +1,4 @@
-﻿name: Nuhvin To-Do Release CI (API, BullMQ Worker, Docker & Mobile)
+name: Nuhvin To-Do Release CI (API, BullMQ Worker, Docker & Mobile)
 
 on:
   push:
@@ -131,6 +131,7 @@ jobs:
           docker run -d --name ci-worker --network nuhvin-ci-net \
             -e NODE_ENV=production \
             -e MONGODB_URI=mongodb://ci-mongo:27017/nuhvin_ci_smoke \
+            -e CORS_ORIGIN=https://app.nuhvin.example \
             -e JWT_ACCESS_SECRET=ci-smoke-test-only-access-secret-minimum-32-chars \
             -e PASSWORD_RECOVERY_MODE=disabled \
             -e REMINDER_QUEUE_MODE=bullmq \
