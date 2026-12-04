@@ -147,13 +147,13 @@ describe.skipIf(!testMongoUri || !testRedisUrl)(
       const regRes = await request(app).post('/api/v1/auth/register').send({
         name: 'BullMQ User',
         email: 'bullmq@example.com',
-        password: 'BullMqPassphrase2026!',
+        password: 'OakRiverQueue2026!',
         phone: '+919876543210',
       });
       expect(regRes.status).toBe(201);
       const login = await request(app).post('/api/v1/auth/login').send({
         email: 'bullmq@example.com',
-        password: 'BullMqPassphrase2026!',
+        password: 'OakRiverQueue2026!',
       });
       expect(login.status).toBe(200);
       const token = (login.body as { data: { accessToken: string } }).data.accessToken;
