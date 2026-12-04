@@ -695,13 +695,13 @@ const styles = StyleSheet.create({
   progressTrack: {
     height: 6,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.overviewTileBorder,
+    backgroundColor: COLORS.overviewBorder,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
     borderRadius: RADII.full,
-    backgroundColor: '#C4B5FD',
+    backgroundColor: COLORS.primary,
   },
   compactZeroRow: {
     flexDirection: 'row',

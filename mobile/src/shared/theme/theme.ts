@@ -26,17 +26,17 @@ export const COLORS = {
   primarySoftText: '#493581',
   primaryText: '#FFFFFF',
 
-  // Strong Overview Surface (Home Task Overview panel)
-  overviewBg: '#172033',
-  overviewBorder: '#27334D',
-  overviewText: '#F8FAFC',
-  overviewTextMuted: '#CBD5E1',
-  overviewTileBg: 'rgba(255, 255, 255, 0.08)',
-  overviewTilePressed: 'rgba(255, 255, 255, 0.16)',
-  overviewTileBorder: 'rgba(255, 255, 255, 0.14)',
-  overviewOverdueBg: 'rgba(244, 63, 94, 0.18)',
-  overviewOverdueBorder: 'rgba(253, 164, 175, 0.35)',
-  overviewOverdueText: '#FECDD3',
+  // Elevated Plum-Mist Overview Surface (Home Task Overview panel)
+  overviewBg: '#F2EFFA',
+  overviewBorder: '#DDD4F4',
+  overviewText: '#181D27',
+  overviewTextMuted: '#524A72',
+  overviewTileBg: '#FFFFFF',
+  overviewTilePressed: '#FAF8FF',
+  overviewTileBorder: '#E2DCF5',
+  overviewOverdueBg: '#FFF5F7',
+  overviewOverdueBorder: '#F1C1CE',
+  overviewOverdueText: '#A02742',
 
   // Warm Accent (subtle neutral/plum-compatible)
   warmBg: '#FFF2DF',
