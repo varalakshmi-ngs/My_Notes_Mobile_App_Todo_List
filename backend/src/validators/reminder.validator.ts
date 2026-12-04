@@ -104,7 +104,8 @@ export const updateReminderBodySchema = z
     ) {
       ctx.addIssue({
         code: 'custom',
-        message: 'At least one mutable field (title, scheduledAt, timezone, repeatRule) is required',
+        message:
+          'At least one mutable field (title, scheduledAt, timezone, repeatRule) is required',
         path: ['root'],
       });
     }
