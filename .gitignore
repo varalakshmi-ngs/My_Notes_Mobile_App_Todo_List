@@ -43,6 +43,7 @@ Thumbs.db
 
 # Internal reports, runbooks & reference PDFs
 *.pdf
-docs/
+/docs/
 Nuhvin_ToDo_Implementation_Blueprint.md
 Nuhvin_ToDo_PDF_Page_Reference.md
+
