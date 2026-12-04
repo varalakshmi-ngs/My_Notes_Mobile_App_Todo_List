@@ -1,4 +1,5 @@
 import { Writable } from 'node:stream';
+import { Redis } from 'ioredis';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -63,7 +64,7 @@ describe.skipIf(!testMongoUri || !testRedisUrl)(
     beforeEach(async () => {
       await workerHandle?.close();
       workerHandle = undefined;
-      const cleanupRedis = createRedisRateLimitClient(testRedisUrl!, createLogger('silent'));
+      const cleanupRedis = new Redis(testRedisUrl!);
       try {
         await cleanupRedis.flushdb();
       } finally {
