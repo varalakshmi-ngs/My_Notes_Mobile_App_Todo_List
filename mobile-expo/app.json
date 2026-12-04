@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "To-Do",
+    "slug": "nuhvin-todo-demo",
+    "version": "1.0.0",
+    "orientation": "default",
+    "platforms": ["ios", "android", "web"],
+    "web": {
+      "name": "To-Do",
+      "shortName": "To-Do"
+    },
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.nuhvin.todo",
+      "permissions": ["POST_NOTIFICATIONS"]
+    },
+    "ios": {
+      "bundleIdentifier": "com.nuhvin.todo",
+      "supportsTablet": true
+    },
+    "plugins": ["expo-notifications", "expo-secure-store"]
+  }
+}

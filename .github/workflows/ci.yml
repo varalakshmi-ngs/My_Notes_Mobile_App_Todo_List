@@ -1,0 +1,379 @@
+name: Nuhvin To-Do Release CI (API, BullMQ Worker, Docker & Mobile)
+
+on:
+  push:
+    branches: [main, 'release/*']
+  pull_request:
+    branches: [main, 'release/*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend Quality, OpenAPI & Integration Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24.12.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Clean install backend dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Lint backend
+        run: npm run lint
+
+      - name: Type-check backend
+        run: npm run typecheck
+
+      - name: Validate OpenAPI 3.1 contract
+        run: npm run openapi:validate
+
+      - name: Build backend
+        run: npm run build
+
+      - name: Run unit, integration, security, and MongoDB tests
+        env:
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017/nuhvin_ci_test
+          REDIS_URL: redis://127.0.0.1:6379
+        run: npm test
+
+      - name: Audit backend dependencies and generate CycloneDX SBOM
+        run: |
+          npm audit --audit-level=high
+          npm sbom --sbom-format cyclonedx --omit dev > ../backend-sbom.cdx.json
+
+      - name: Upload backend SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-sbom
+          path: backend-sbom.cdx.json
+          retention-days: 14
+
+  backend-docker:
+    name: Backend Container Build & Smoke Check
+    runs-on: ubuntu-latest
+    needs: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build backend Docker image
+        run: docker build -t nuhvin-todo-backend:ci ./backend
+
+      - name: Verify non-root runtime user and image digest
+        run: |
+          docker image inspect --format '{{.Id}}' nuhvin-todo-backend:ci
+          docker run --rm nuhvin-todo-backend:ci id | grep -q 'uid=1000(node)'
+
+      - name: Smoke-test API and worker containers against disposable MongoDB and Redis
+        run: |
+          docker network create nuhvin-ci-net
+          trap 'docker rm -f ci-worker ci-backend ci-redis ci-mongo >/dev/null 2>&1 || true; docker network rm nuhvin-ci-net >/dev/null 2>&1 || true' EXIT
+          docker run -d --name ci-mongo --network nuhvin-ci-net mongo:8.0
+          docker run -d --name ci-redis --network nuhvin-ci-net redis:7-alpine
+          for i in $(seq 1 20); do
+            if docker exec ci-mongo mongosh --quiet --eval "db.adminCommand('ping').ok" | grep -q 1; then
+              break
+            fi
+            sleep 1
+          done
+          for i in $(seq 1 20); do
+            if docker exec ci-redis redis-cli ping | grep -q PONG; then
+              break
+            fi
+            sleep 1
+          done
+          docker run -d --name ci-backend --network nuhvin-ci-net -p 127.0.0.1:5000:5000 \
+            -e NODE_ENV=production \
+            -e PORT=5000 \
+            -e MONGODB_URI=mongodb://ci-mongo:27017/nuhvin_ci_smoke \
+            -e CORS_ORIGIN=https://app.nuhvin.example \
+            -e JWT_ACCESS_SECRET=ci-smoke-test-only-access-secret-minimum-32-chars \
+            -e PASSWORD_RECOVERY_MODE=disabled \
+            -e REMINDER_QUEUE_MODE=bullmq \
+            -e REDIS_URL=redis://ci-redis:6379 \
+            -e PUSH_DELIVERY_MODE=disabled \
+            nuhvin-todo-backend:ci
+          docker run -d --name ci-worker --network nuhvin-ci-net \
+            -e NODE_ENV=production \
+            -e MONGODB_URI=mongodb://ci-mongo:27017/nuhvin_ci_smoke \
+            -e JWT_ACCESS_SECRET=ci-smoke-test-only-access-secret-minimum-32-chars \
+            -e PASSWORD_RECOVERY_MODE=disabled \
+            -e REMINDER_QUEUE_MODE=bullmq \
+            -e REDIS_URL=redis://ci-redis:6379 \
+            -e PUSH_DELIVERY_MODE=disabled \
+            nuhvin-todo-backend:ci node dist/worker.js
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:5000/health/ready; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:5000/health/live
+          curl -fsS http://127.0.0.1:5000/health/ready
+          docker inspect -f '{{.State.Running}}' ci-worker | grep -q true
+          API_BASE_URL=http://127.0.0.1:5000 node backend/scripts/smoke_e2e.mjs
+          docker logs ci-worker | grep -q 'reminder.bullmq_job_received'
+          docker logs ci-worker | grep -q '"dispatchSource":"bullmq_worker"'
+          docker logs ci-worker | grep -q 'reminder.delivered'
+          docker stop -t 10 ci-worker ci-backend
+          docker logs ci-worker | grep -q 'Worker graceful shutdown completed'
+
+  mobile-js:
+    name: Mobile JS Quality & Component Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24.12.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Clean install mobile dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Lint mobile
+        run: npm run lint
+
+      - name: Type-check mobile
+        run: npm run typecheck
+
+      - name: Run Jest & RNTL tests
+        run: npm test -- --watchAll=false
+
+      - name: Audit mobile dependencies and generate CycloneDX SBOM
+        run: |
+          npm audit --audit-level=high
+          npm sbom --sbom-format cyclonedx --omit dev > ../mobile-sbom.cdx.json
+
+      - name: Upload mobile SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-sbom
+          path: mobile-sbom.cdx.json
+          retention-days: 14
+
+  mobile-android:
+    name: Mobile Android Native Compile Check
+    runs-on: ubuntu-latest
+    needs: mobile-js
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24.12.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK (API 37, Build Tools 37.0.0, NDK 27.1.12297006)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-37 build-tools;37.0.0 platform-tools ndk;27.1.12297006'
+
+      - name: Clean install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Build Android Debug APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Compile Android Release JS & Native Sources (signing-independent)
+        working-directory: mobile/android
+        run: ./gradlew createBundleReleaseJsAndAssets compileReleaseSources --no-daemon
+
+  mobile-android-release-signed:
+    name: Mobile Android Signed Release AAB & APK (Protected)
+    runs-on: ubuntu-latest
+    needs: mobile-android
+    if: github.event_name == 'workflow_dispatch' && vars.ENABLE_ANDROID_RELEASE_SIGNING == 'true'
+    environment: release-signing
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24.12.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK (API 37, Build Tools 37.0.0, NDK 27.1.12297006)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-37 build-tools;37.0.0 platform-tools ndk;27.1.12297006'
+
+      - name: Clean install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Validate approved release environment and origin
+        working-directory: mobile
+        env:
+          NUHVIN_APP_ENV: ${{ vars.MOBILE_RELEASE_APP_ENV }}
+          NUHVIN_API_BASE_URL: ${{ vars.MOBILE_RELEASE_API_BASE_URL }}
+        run: npm run validate:release-env
+
+      - name: Decode authorized release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nuhvin-release.keystore"
+
+      - name: Build signed Android Release AAB & APK
+        working-directory: mobile/android
+        env:
+          NUHVIN_APP_ENV: ${{ vars.MOBILE_RELEASE_APP_ENV }}
+          NUHVIN_API_BASE_URL: ${{ vars.MOBILE_RELEASE_API_BASE_URL }}
+          NUHVIN_UPLOAD_STORE_FILE: ${{ runner.temp }}/nuhvin-release.keystore
+          NUHVIN_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          NUHVIN_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          NUHVIN_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew bundleRelease assembleRelease --no-daemon
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/nuhvin-release.keystore"
+
+  mobile-ios:
+    name: Mobile iOS Simulator Build
+    runs-on: macos-15
+    needs: mobile-js
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24.12.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Clean install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Install CocoaPods dependencies
+        working-directory: mobile/ios
+        run: pod install
+
+      - name: Build iOS Simulator target
+        working-directory: mobile/ios
+        run: >-
+          xcodebuild
+          -workspace NuhvinTodo.xcworkspace
+          -scheme NuhvinTodo
+          -configuration Debug
+          -sdk iphonesimulator
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO
+          build
+
+  mobile-ios-release-archive:
+    name: Mobile iOS Signed Release Archive (Protected)
+    runs-on: macos-15
+    needs: mobile-ios
+    if: github.event_name == 'workflow_dispatch' && vars.ENABLE_IOS_RELEASE_SIGNING == 'true'
+    environment: release-signing
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24.12.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Clean install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Validate approved release environment and origin
+        working-directory: mobile
+        env:
+          NUHVIN_APP_ENV: ${{ vars.MOBILE_RELEASE_APP_ENV }}
+          NUHVIN_API_BASE_URL: ${{ vars.MOBILE_RELEASE_API_BASE_URL }}
+        run: npm run validate:release-env
+
+      - name: Install CocoaPods dependencies
+        working-directory: mobile/ios
+        run: pod install
+
+      - name: Archive Release build with authorized signing credentials
+        working-directory: mobile/ios
+        env:
+          NUHVIN_APP_ENV: ${{ vars.MOBILE_RELEASE_APP_ENV }}
+          NUHVIN_API_BASE_URL: ${{ vars.MOBILE_RELEASE_API_BASE_URL }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: >-
+          xcodebuild
+          -workspace NuhvinTodo.xcworkspace
+          -scheme NuhvinTodo
+          -configuration Release
+          -sdk iphoneos
+          -archivePath build/NuhvinTodo.xcarchive
+          DEVELOPMENT_TEAM="$APPLE_TEAM_ID"
+          archive

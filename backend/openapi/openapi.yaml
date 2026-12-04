@@ -1,0 +1,1915 @@
+openapi: 3.1.0
+info:
+  title: Nuhvin To-Do & Remember Network API
+  version: 1.3.0-phase4
+  description: >-
+    Phase 4 Reminders, Durable Scheduling & Notification Delivery contract for
+    Nuhvin Global Services' To-Do List and Remember Network backend. Business
+    endpoints are mounted under /api/v1; operational probes remain at /health/*.
+
+servers:
+  - url: http://localhost:5000
+    description: Local development server
+
+tags:
+  - name: Health
+    description: Process liveness and dependency readiness probes
+  - name: Foundation
+    description: API v1 routing boundary metadata
+  - name: Auth
+    description: Account registration, login, token rotation, logout, current user, and recovery
+  - name: Tasks
+    description: Owner-scoped personal tasks CRUD, completion, cursor pagination, and dashboard summary
+  - name: Reminders
+    description: Owner-scoped UTC + IANA timezone reminders, recurrence, and occurrence delivery status
+  - name: Devices
+    description: Authenticated device push-token registration and logout revocation
+
+paths:
+  /health/live:
+    get:
+      tags:
+        - Health
+      summary: Liveness probe
+      description: Verifies that the HTTP process is running without checking external dependencies.
+      operationId: getHealthLive
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Process is live
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthLiveResponse'
+
+  /health/ready:
+    get:
+      tags:
+        - Health
+      summary: Readiness probe
+      description: Verifies that the service is not draining and MongoDB is reachable within a bounded timeout.
+      operationId: getHealthReady
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Service is ready
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReadyResponse'
+        '503':
+          description: Service is draining or required dependency is unavailable
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1:
+    get:
+      tags:
+        - Foundation
+      summary: API v1 boundary status
+      operationId: getApiV1Boundary
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: API v1 boundary active
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiBoundaryResponse'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+  /api/v1/auth/register:
+    post:
+      tags:
+        - Auth
+      summary: Register a new user account
+      operationId: registerUser
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              name: Priya Sharma
+              email: priya.example@nuhvin.invalid
+              password: maple-river-lantern-2026
+              phone: '+919876543210'
+      responses:
+        '201':
+          description: Account created
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelopeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: Email already registered
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                success: false
+                message: An account with this email already exists
+                error:
+                  code: EMAIL_ALREADY_EXISTS
+                requestId: 550e8400-e29b-41d4-a716-446655440000
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+  /api/v1/auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Sign in with email and password
+      operationId: loginUser
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: priya.example@nuhvin.invalid
+              password: maple-river-lantern-2026
+              deviceId: android-pixel-demo
+      responses:
+        '200':
+          description: Signed in successfully
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+  /api/v1/auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Rotate an opaque refresh token and issue a fresh access JWT
+      operationId: refreshSession
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Session refreshed and rotated atomically
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshTokenResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+  /api/v1/auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: Revoke the presented refresh session family idempotently
+      operationId: logoutSession
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '204':
+          description: Session family revoked (idempotent, empty body)
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+  /api/v1/auth/me:
+    get:
+      tags:
+        - Auth
+      summary: Fetch current authenticated user profile
+      operationId: getCurrentUser
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Active authenticated user DTO
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelopeResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+  /api/v1/auth/forgot-password:
+    post:
+      tags:
+        - Auth
+      summary: Request password recovery instructions
+      description: Returns an identical generic 200 acknowledgment for eligible, unknown, and ineligible accounts.
+      operationId: forgotPassword
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordRequest'
+            example:
+              email: priya.example@nuhvin.invalid
+      responses:
+        '200':
+          description: Generic recovery acknowledgment
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageOnlyResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+        '503':
+          description: Recovery delivery disabled or not configured
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/auth/reset-password:
+    post:
+      tags:
+        - Auth
+      summary: Consume a one-time recovery token and set a new password
+      description: Atomically replaces the password hash, clears recovery state, and invalidates prior sessions.
+      operationId: resetPassword
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          description: Password reset completed; sign in again required
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageOnlyResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+        '503':
+          description: Recovery delivery disabled or not configured
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/tasks:
+    post:
+      tags:
+        - Tasks
+      summary: Create a personal task
+      description: >-
+        Creates a new personal task owned by the authenticated caller. Supports
+        an optional Idempotency-Key header for safe retries; exact replay returns
+        200 with Idempotency-Replayed: true and the active task DTO, while
+        reusing a key with different data or against a deleted task returns 409.
+      operationId: createTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+            example:
+              title: Prepare Q1 sprint review notes
+              description: Summarize completed deliverables and pending risks
+              category: Work
+              priority: high
+              dueDate: '2026-12-10T17:00:00Z'
+      responses:
+        '201':
+          description: Task created
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskEnvelopeResponse'
+        '200':
+          description: Idempotent replay of an earlier active task creation
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            Idempotency-Replayed:
+              description: Present and set to true on idempotency replay
+              schema:
+                type: string
+                const: 'true'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskEnvelopeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+    get:
+      tags:
+        - Tasks
+      summary: List caller-owned active tasks with filters, search, cursor pagination, and optional dashboard summary
+      operationId: listTasks
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, in_progress, completed]
+        - name: priority
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [low, medium, high]
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - name: overdue
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [createdAt_desc, createdAt_asc, dueDate_asc, dueDate_desc]
+            default: createdAt_desc
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 512
+        - name: includeSummary
+          in: query
+          required: false
+          description: When true, includes dashboard totals, status counts, and capped overdue preview across all caller active tasks.
+          schema:
+            type: string
+            enum: ['true', 'false']
+            default: 'false'
+      responses:
+        '200':
+          description: Paginated task list and optional summary
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskListPageResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+  /api/v1/tasks/{id}:
+    get:
+      tags:
+        - Tasks
+      summary: Fetch one caller-owned active task
+      operationId: getTaskById
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - $ref: '#/components/parameters/TaskIdParam'
+      responses:
+        '200':
+          description: Task fetched
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskEnvelopeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+    patch:
+      tags:
+        - Tasks
+      summary: Update allowlisted task fields with optimistic concurrency
+      operationId: updateTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - $ref: '#/components/parameters/TaskIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+            example:
+              version: 1
+              title: Prepare Q1 sprint review notes (updated)
+              status: in_progress
+              dueDate: null
+      responses:
+        '200':
+          description: Task updated and version incremented
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskEnvelopeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+    delete:
+      tags:
+        - Tasks
+      summary: Soft-delete a caller-owned active task
+      description: Soft-deletes the task and advances version for the tombstone. Supports optional version precondition via If-Match header or ?version= query parameter.
+      operationId: deleteTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - $ref: '#/components/parameters/TaskIdParam'
+        - $ref: '#/components/parameters/IfMatchHeader'
+        - name: version
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '204':
+          description: Task soft-deleted (empty body)
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+  /api/v1/tasks/{id}/complete:
+    patch:
+      tags:
+        - Tasks
+      summary: Complete a caller-owned task with version check
+      description: Sets status to completed and server-controlled completedAt. Same-version repeat completion returns the already completed record without changing completedAt or version.
+      operationId: completeTask
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - $ref: '#/components/parameters/TaskIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteTaskRequest'
+            example:
+              version: 2
+      responses:
+        '200':
+          description: Task completed
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskEnvelopeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+  /api/v1/reminders:
+    post:
+      tags:
+        - Reminders
+      summary: Schedule a reminder on an owned active task
+      description: >-
+        Creates a durable reminder persisted in MongoDB with an initial
+        occurrence outbox record. Supports optional Idempotency-Key header
+        (201 new, 200 Idempotency-Replayed: true on exact replay, 409 on payload
+        mismatch or soft-deleted target). Rejects past schedules (>60s) with
+        422 REMINDER_TIME_IN_PAST and completed tasks with 409 TASK_ALREADY_COMPLETED.
+      operationId: createReminder
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReminderRequest'
+            example:
+              taskId: '674f00000000000000000101'
+              scheduledAt: '2026-12-10T10:30:00+05:30'
+              timezone: Asia/Kolkata
+              repeatRule: DAILY
+      responses:
+        '201':
+          description: Reminder scheduled
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderEnvelopeResponse'
+        '200':
+          description: Idempotent replay of active reminder creation
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            Idempotency-Replayed:
+              schema:
+                type: string
+                const: 'true'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderEnvelopeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+    get:
+      tags:
+        - Reminders
+      summary: List caller-owned active reminders with filters and cursor pagination
+      operationId: listReminders
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - name: taskId
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[0-9a-fA-F]{24}$'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [scheduled, sent, cancelled, failed]
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [scheduledAt_asc, scheduledAt_desc, createdAt_desc]
+            default: scheduledAt_asc
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 512
+      responses:
+        '200':
+          description: Paginated reminder list
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderListPageResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+  /api/v1/reminders/{id}:
+    get:
+      tags:
+        - Reminders
+      summary: Fetch one caller-owned reminder and latest occurrence delivery summary
+      operationId: getReminderById
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - $ref: '#/components/parameters/TaskIdParam'
+      responses:
+        '200':
+          description: Reminder and latest occurrence summary fetched
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderDetailResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+    patch:
+      tags:
+        - Reminders
+      summary: Reschedule or update reminder recurrence with optimistic concurrency
+      operationId: updateReminder
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - $ref: '#/components/parameters/TaskIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReminderRequest'
+            example:
+              version: 1
+              scheduledAt: '2026-12-11T09:00:00-05:00'
+              timezone: America/New_York
+              repeatRule: 'WEEKLY:MO,FR'
+      responses:
+        '200':
+          description: Reminder updated, version incremented, prior pending occurrence fenced/cancelled
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderEnvelopeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+    delete:
+      tags:
+        - Reminders
+      summary: Cancel and soft-delete a caller-owned active reminder
+      operationId: deleteReminder
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - $ref: '#/components/parameters/TaskIdParam'
+        - $ref: '#/components/parameters/IfMatchHeader'
+        - name: version
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '204':
+          description: Reminder cancelled and soft-deleted (empty body)
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+  /api/v1/devices/push-token:
+    post:
+      tags:
+        - Devices
+      summary: Register or refresh an authenticated device push token
+      operationId: registerDevicePushToken
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterPushTokenRequest'
+      responses:
+        '200':
+          description: Device push token registered (raw token never echoed)
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevicePushTokenEnvelopeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+  /api/v1/devices/push-token/{deviceId}:
+    delete:
+      tags:
+        - Devices
+      summary: Deactivate a device push token on logout or opt-out
+      operationId: revokeDevicePushToken
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9._:-]{1,128}$'
+      responses:
+        '204':
+          description: Device push token deactivated idempotently (empty body)
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    RequestIdHeader:
+      name: X-Request-Id
+      in: header
+      required: false
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._-]{8,64}$'
+        example: req-phase2-smoke-01
+    TaskIdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[0-9a-fA-F]{24}$'
+        example: '674f00000000000000000101'
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._:-]{8,128}$'
+        example: create-task-intent-001
+    IfMatchHeader:
+      name: If-Match
+      in: header
+      required: false
+      schema:
+        type: string
+        example: '"1"'
+
+  headers:
+    X-Request-Id:
+      description: Echoed or server-generated request correlation identifier
+      schema:
+        type: string
+    NoStoreCacheControl:
+      description: Prevents intermediate or client caching of credentials and sensitive session payloads
+      schema:
+        type: string
+        const: no-store
+
+  responses:
+    ValidationError:
+      description: Malformed request body or field validation failure
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    UnauthorizedError:
+      description: Missing, invalid, expired, or revoked credentials
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ForbiddenError:
+      description: Disallowed CORS origin or inactive account
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    RateLimitedError:
+      description: Rate limit exceeded
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFoundError:
+      description: Resource not found or not owned by caller
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ConflictError:
+      description: Optimistic concurrency version conflict or idempotency conflict
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
+  schemas:
+    HealthLiveData:
+      type: object
+      additionalProperties: false
+      required: [status, uptimeSeconds]
+      properties:
+        status:
+          type: string
+          enum: [live]
+        uptimeSeconds:
+          type: integer
+          minimum: 0
+
+    HealthLiveResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/HealthLiveData'
+
+    HealthReadyData:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ready]
+
+    HealthReadyResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/HealthReadyData'
+
+    ApiBoundaryData:
+      type: object
+      additionalProperties: false
+      required: [version, phase]
+      properties:
+        version:
+          type: string
+          enum: [v1]
+        phase:
+          type: string
+
+    ApiBoundaryResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ApiBoundaryData'
+
+    SafeUserDto:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, isVerified, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        isVerified:
+          type: boolean
+        status:
+          type: string
+          enum: [active, suspended, deleted]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [name, email, password, phone]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        phone:
+          type: string
+          pattern: '^\+[1-9]\d{6,14}$'
+          maxLength: 32
+          example: '+919876543210'
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+        deviceId:
+          type: string
+          minLength: 1
+          maxLength: 128
+
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          minLength: 32
+          maxLength: 256
+
+    LogoutRequest:
+      type: object
+      additionalProperties: false
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          minLength: 32
+          maxLength: 256
+
+    ForgotPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+
+    ResetPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [token, newPassword]
+      properties:
+        token:
+          type: string
+          minLength: 32
+          maxLength: 256
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+
+    UserEnvelopeResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: false
+          required: [user]
+          properties:
+            user:
+              $ref: '#/components/schemas/SafeUserDto'
+
+    AuthTokenResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - user
+            - accessToken
+            - refreshToken
+            - tokenType
+            - expiresInSeconds
+            - refreshExpiresAt
+          properties:
+            user:
+              $ref: '#/components/schemas/SafeUserDto'
+            accessToken:
+              type: string
+            refreshToken:
+              type: string
+            tokenType:
+              type: string
+              const: Bearer
+            expiresInSeconds:
+              type: integer
+              minimum: 30
+            refreshExpiresAt:
+              type: string
+              format: date-time
+
+    RefreshTokenResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - accessToken
+            - refreshToken
+            - tokenType
+            - expiresInSeconds
+            - refreshExpiresAt
+          properties:
+            accessToken:
+              type: string
+            refreshToken:
+              type: string
+            tokenType:
+              type: string
+              const: Bearer
+            expiresInSeconds:
+              type: integer
+              minimum: 30
+            refreshExpiresAt:
+              type: string
+              format: date-time
+
+    MessageOnlyResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+
+    FieldErrorDetail:
+      type: object
+      additionalProperties: false
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldErrorDetail'
+
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [success, message, error, requestId]
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+        requestId:
+          type: string
+
+    SafeTaskDto:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - title
+        - description
+        - category
+        - priority
+        - status
+        - dueDate
+        - completedAt
+        - version
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: ['string', 'null']
+        category:
+          type: ['string', 'null']
+        priority:
+          type: string
+          enum: [low, medium, high]
+        status:
+          type: string
+          enum: [pending, in_progress, completed]
+        dueDate:
+          type: ['string', 'null']
+          format: date-time
+        completedAt:
+          type: ['string', 'null']
+          format: date-time
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateTaskRequest:
+      type: object
+      additionalProperties: false
+      required: [title, dueDate]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: ['string', 'null']
+          maxLength: 2000
+        category:
+          type: ['string', 'null']
+          maxLength: 64
+        priority:
+          type: string
+          enum: [low, medium, high]
+          default: medium
+        dueDate:
+          type: string
+          format: date-time
+
+    UpdateTaskRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: ['string', 'null']
+          maxLength: 2000
+        category:
+          type: ['string', 'null']
+          maxLength: 64
+        priority:
+          type: string
+          enum: [low, medium, high]
+        status:
+          type: string
+          enum: [pending, in_progress]
+        dueDate:
+          type: ['string', 'null']
+          format: date-time
+
+    CompleteTaskRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+
+    TaskEnvelopeResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: false
+          required: [task]
+          properties:
+            task:
+              $ref: '#/components/schemas/SafeTaskDto'
+
+    DashboardSummaryDto:
+      type: object
+      additionalProperties: false
+      required: [total, byStatus, overdueCount, overduePreview]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        byStatus:
+          type: object
+          additionalProperties: false
+          required: [pending, in_progress, completed]
+          properties:
+            pending:
+              type: integer
+              minimum: 0
+            in_progress:
+              type: integer
+              minimum: 0
+            completed:
+              type: integer
+              minimum: 0
+        overdueCount:
+          type: integer
+          minimum: 0
+        overduePreview:
+          type: array
+          items:
+            $ref: '#/components/schemas/SafeTaskDto'
+
+    TaskListPageResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, page]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SafeTaskDto'
+            page:
+              type: object
+              additionalProperties: false
+              required: [limit, hasMore, nextCursor, sort]
+              properties:
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                hasMore:
+                  type: boolean
+                nextCursor:
+                  type: ['string', 'null']
+                sort:
+                  type: string
+                  enum: [createdAt_desc, createdAt_asc, dueDate_asc, dueDate_desc]
+            summary:
+              $ref: '#/components/schemas/DashboardSummaryDto'
+
+    SafeReminderDto:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - taskId
+        - title
+        - taskTitle
+        - scheduledAt
+        - timezone
+        - anchorLocalDateTime
+        - repeatRule
+        - status
+        - lastTriggeredAt
+        - cancelReason
+        - lastErrorCode
+        - lastErrorAt
+        - version
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        taskId:
+          type: ['string', 'null']
+        title:
+          type: ['string', 'null']
+        taskTitle:
+          type: ['string', 'null']
+        scheduledAt:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          example: Asia/Kolkata
+        anchorLocalDateTime:
+          type: string
+          example: '2026-12-10T10:30'
+        repeatRule:
+          type: string
+          description: 'NONE | DAILY | WEEKLY | WEEKLY:MO..SU | MONTHLY | YEARLY'
+          example: DAILY
+        status:
+          type: string
+          enum: [scheduled, sent, cancelled, failed]
+        lastTriggeredAt:
+          type: ['string', 'null']
+          format: date-time
+        cancelReason:
+          type: ['string', 'null']
+          enum: [user_cancelled, task_completed, task_deleted, user_inactive, null]
+        lastErrorCode:
+          type: ['string', 'null']
+        lastErrorAt:
+          type: ['string', 'null']
+          format: date-time
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SafeOccurrenceSummaryDto:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - reminderVersion
+        - scheduledFor
+        - attemptCount
+        - maxAttempts
+        - nextAttemptAt
+        - sentAt
+        - deliveryOutcome
+        - lastErrorCode
+        - cancelReason
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [scheduled, processing, retry_wait, sent, cancelled, dead_letter]
+        reminderVersion:
+          type: integer
+          minimum: 1
+        scheduledFor:
+          type: string
+          format: date-time
+        attemptCount:
+          type: integer
+          minimum: 0
+        maxAttempts:
+          type: integer
+          minimum: 1
+        nextAttemptAt:
+          type: ['string', 'null']
+          format: date-time
+        sentAt:
+          type: ['string', 'null']
+          format: date-time
+        deliveryOutcome:
+          type: ['string', 'null']
+          enum:
+            - push_sent
+            - capture_delivered
+            - no_active_devices
+            - push_disabled
+            - cancelled
+            - dead_letter
+            - null
+        lastErrorCode:
+          type: ['string', 'null']
+        cancelReason:
+          type: ['string', 'null']
+
+    CreateReminderRequest:
+      type: object
+      additionalProperties: false
+      required: [scheduledAt, timezone]
+      properties:
+        taskId:
+          type: ['string', 'null']
+          pattern: '^[0-9a-fA-F]{24}$'
+        title:
+          type: ['string', 'null']
+          minLength: 1
+          maxLength: 120
+        scheduledAt:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        repeatRule:
+          type: string
+          default: NONE
+
+    UpdateReminderRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        title:
+          type: ['string', 'null']
+          minLength: 1
+          maxLength: 120
+        scheduledAt:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        repeatRule:
+          type: string
+
+    ReminderEnvelopeResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: false
+          required: [reminder]
+          properties:
+            reminder:
+              $ref: '#/components/schemas/SafeReminderDto'
+
+    ReminderDetailResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: false
+          required: [reminder, latestOccurrence]
+          properties:
+            reminder:
+              $ref: '#/components/schemas/SafeReminderDto'
+            latestOccurrence:
+              oneOf:
+                - $ref: '#/components/schemas/SafeOccurrenceSummaryDto'
+                - type: 'null'
+
+    ReminderListPageResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, page]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SafeReminderDto'
+            page:
+              type: object
+              additionalProperties: false
+              required: [limit, hasMore, nextCursor, sort]
+              properties:
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                hasMore:
+                  type: boolean
+                nextCursor:
+                  type: ['string', 'null']
+                sort:
+                  type: string
+                  enum: [scheduledAt_asc, scheduledAt_desc, createdAt_desc]
+
+    RegisterPushTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [deviceId, platform, provider, token]
+      properties:
+        deviceId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        platform:
+          type: string
+          enum: [android, ios]
+        provider:
+          type: string
+          enum: [fcm, apns]
+        token:
+          type: string
+          minLength: 16
+          maxLength: 4096
+        appVersion:
+          type: string
+          maxLength: 64
+
+    SafeDevicePushTokenDto:
+      type: object
+      additionalProperties: false
+      required: [deviceId, platform, provider, appVersion, isActive, lastRegisteredAt]
+      properties:
+        deviceId:
+          type: string
+        platform:
+          type: string
+          enum: [android, ios]
+        provider:
+          type: string
+          enum: [fcm, apns]
+        appVersion:
+          type: ['string', 'null']
+        isActive:
+          type: boolean
+        lastRegisteredAt:
+          type: string
+          format: date-time
+
+    DevicePushTokenEnvelopeResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: false
+          required: [device]
+          properties:
+            device:
+              $ref: '#/components/schemas/SafeDevicePushTokenDto'

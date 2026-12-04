@@ -1,0 +1,48 @@
+﻿# Environment files & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.keystore
+*.jks
+*.mobileprovision
+
+# Dependencies & caches
+node_modules/
+.expo/
+.expo-verify-dist/
+.expo-verify-web-dist/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Build & test outputs
+backend/dist/
+backend/coverage/
+mobile/coverage/
+mobile/.bundle/
+mobile/android/app/build/
+mobile/android/build/
+mobile/android/.gradle/
+mobile/android/.kotlin/
+mobile/android/app/.cxx/
+mobile/android/local.properties
+mobile/ios/build/
+mobile/ios/Pods/
+*.tsbuildinfo
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+
+# Internal reports, runbooks & reference PDFs
+*.pdf
+docs/
+Nuhvin_ToDo_Implementation_Blueprint.md
+Nuhvin_ToDo_PDF_Page_Reference.md
