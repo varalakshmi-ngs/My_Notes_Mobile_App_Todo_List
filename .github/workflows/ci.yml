@@ -218,15 +218,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK (API 37, Build Tools 37.0.0, NDK 27.1.12297006)
+      - name: Setup Android SDK (API 36, Build Tools 37.0.0, NDK 27.1.12297006)
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools ndk;27.1.12297006'
-
-      - name: Install Android 37 platform and build-tools (canary channel if needed)
-        run: |
-          yes | sdkmanager --channel=3 "platforms;android-37" "build-tools;37.0.0" >/dev/null || true
-          sdkmanager --list_installed | grep -E "platforms;android-|build-tools;" || true
+          packages: 'platforms;android-36 build-tools;37.0.0 platform-tools ndk;27.1.12297006'
 
       - name: Clean install mobile dependencies
         working-directory: mobile
@@ -270,15 +265,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK (API 37, Build Tools 37.0.0, NDK 27.1.12297006)
+      - name: Setup Android SDK (API 36, Build Tools 37.0.0, NDK 27.1.12297006)
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools ndk;27.1.12297006'
-
-      - name: Install Android 37 platform and build-tools (canary channel if needed)
-        run: |
-          yes | sdkmanager --channel=3 "platforms;android-37" "build-tools;37.0.0" >/dev/null || true
-          sdkmanager --list_installed | grep -E "platforms;android-|build-tools;" || true
+          packages: 'platforms;android-36 build-tools;37.0.0 platform-tools ndk;27.1.12297006'
 
       - name: Clean install mobile dependencies
         working-directory: mobile

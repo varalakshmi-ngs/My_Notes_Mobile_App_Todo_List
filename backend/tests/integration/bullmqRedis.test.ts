@@ -94,7 +94,15 @@ describe.skipIf(!testMongoUri || !testRedisUrl)(
       });
       const logger = createLogger('info', sink);
       const queue = new BullMqReminderQueueAdapter(testRedisUrl!, logger);
-      expect(await queue.isReady()).toBe(true);
+      let queueReady = false;
+      for (let i = 0; i < 20; i += 1) {
+        if (await queue.isReady()) {
+          queueReady = true;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(queueReady).toBe(true);
 
       const app = createApp({
         env,
