@@ -63,6 +63,12 @@ describe.skipIf(!testMongoUri || !testRedisUrl)(
     beforeEach(async () => {
       await workerHandle?.close();
       workerHandle = undefined;
+      const cleanupRedis = createRedisRateLimitClient(testRedisUrl!, createLogger('silent'));
+      try {
+        await cleanupRedis.flushdb();
+      } finally {
+        await cleanupRedis.quit();
+      }
       await Promise.all([
         ReminderOccurrenceModel.deleteMany({}),
         ReminderModel.deleteMany({}),
@@ -137,16 +143,18 @@ describe.skipIf(!testMongoUri || !testRedisUrl)(
         logger,
       });
 
-      await request(app).post('/api/v1/auth/register').send({
+      const regRes = await request(app).post('/api/v1/auth/register').send({
         name: 'BullMQ User',
         email: 'bullmq@example.com',
         password: 'BullMqPassphrase2026!',
         phone: '+919876543210',
       });
+      expect(regRes.status).toBe(201);
       const login = await request(app).post('/api/v1/auth/login').send({
         email: 'bullmq@example.com',
         password: 'BullMqPassphrase2026!',
       });
+      expect(login.status).toBe(200);
       const token = (login.body as { data: { accessToken: string } }).data.accessToken;
 
       const taskRes = await request(app)
