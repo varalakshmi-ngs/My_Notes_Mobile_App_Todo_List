@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import type { DeviceController } from '../controllers/device.controller.js';
+import { authorizeAuthenticatedUser } from '../middleware/authorize.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import {
@@ -16,7 +17,7 @@ export function createDeviceRouter(deps: DeviceRouterDependencies): Router {
   const router = Router();
   const { controller, authenticate } = deps;
 
-  router.use(authenticate);
+  router.use(authenticate, authorizeAuthenticatedUser);
 
   router.post(
     '/push-token',

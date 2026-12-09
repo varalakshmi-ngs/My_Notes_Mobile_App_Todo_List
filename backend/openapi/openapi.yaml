@@ -279,6 +279,70 @@ paths:
         '429':
           $ref: '#/components/responses/RateLimitedError'
 
+  /api/v1/auth/sessions:
+    get:
+      tags:
+        - Auth
+      summary: List active signed-in sessions for the current authenticated user
+      description: >-
+        Returns active, non-expired, non-revoked refresh session families owned
+        by the authenticated user, ordered newest activity first. Excludes token
+        hashes, raw device IDs, family IDs, and full user-agent strings.
+      operationId: listActiveSessions
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Active sessions for the authenticated user
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveSessionListResponse'
+              example:
+                success: true
+                message: Active sessions fetched successfully
+                data:
+                  items:
+                    - id: 675f4a8b9d32e1001c4b8f01
+                      deviceLabel: Android device
+                      lastUsedAt: '2026-12-09T04:45:00.000Z'
+                      isCurrent: true
+                  page:
+                    page: 1
+                    limit: 20
+                    total: 1
+                    hasMore: false
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimitedError'
+
   /api/v1/auth/forgot-password:
     post:
       tags:
@@ -1299,6 +1363,61 @@ components:
           properties:
             user:
               $ref: '#/components/schemas/SafeUserDto'
+
+    SafeSessionDto:
+      type: object
+      additionalProperties: false
+      required: [id, deviceLabel, lastUsedAt, isCurrent]
+      properties:
+        id:
+          type: string
+        deviceLabel:
+          type: string
+        lastUsedAt:
+          type: string
+          format: date-time
+        isCurrent:
+          type: boolean
+
+    SessionPageMeta:
+      type: object
+      additionalProperties: false
+      required: [page, limit, total, hasMore]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        total:
+          type: integer
+          minimum: 0
+        hasMore:
+          type: boolean
+
+    ActiveSessionListResponse:
+      type: object
+      additionalProperties: false
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, page]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SafeSessionDto'
+            page:
+              $ref: '#/components/schemas/SessionPageMeta'
 
     AuthTokenResponse:
       type: object

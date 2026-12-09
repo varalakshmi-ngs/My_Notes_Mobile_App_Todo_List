@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
+import { requireAuthUserId } from '../middleware/authorize.js';
 import type { ReminderService } from '../services/reminder.service.js';
-import { ApiError, sendSuccess } from '../utils/ApiError.js';
+import { sendSuccess } from '../utils/ApiError.js';
 import {
   parseIdempotencyKeyHeader,
   parseOptionalIfMatchVersion,
@@ -8,13 +9,6 @@ import {
   type ListRemindersQueryInput,
   type UpdateReminderBodyInput,
 } from '../validators/reminder.validator.js';
-
-function requireAuthUserId(req: Request): string {
-  if (req.auth === undefined) {
-    throw new ApiError(401, 'Authentication required', 'UNAUTHENTICATED');
-  }
-  return req.auth.userId;
-}
 
 export class ReminderController {
   constructor(private readonly reminderService: ReminderService) {}

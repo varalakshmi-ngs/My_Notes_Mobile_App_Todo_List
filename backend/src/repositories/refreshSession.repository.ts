@@ -183,6 +183,52 @@ export class RefreshSessionRepository {
     }).lean<PersistedRefreshSession | null>();
   }
 
+  async listActiveForUser(input: {
+    userId: mongoose.Types.ObjectId | string;
+    now: Date;
+    page: number;
+    limit: number;
+  }): Promise<{
+    items: Array<{
+      _id: mongoose.Types.ObjectId;
+      familyId: string;
+      deviceId?: string | null;
+      userAgent?: string | null;
+      lastUsedAt: Date;
+    }>;
+    total: number;
+    hasMore: boolean;
+  }> {
+    const filter: mongoose.QueryFilter<RefreshSessionDocumentShape> = {
+      userId: input.userId,
+      revokedAt: null,
+      expiresAt: { $gt: input.now },
+    };
+    const skip = (input.page - 1) * input.limit;
+
+    const [rows, total] = await Promise.all([
+      RefreshSessionModel.find(filter)
+        .select('_id familyId deviceId userAgent lastUsedAt')
+        .sort({ lastUsedAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(input.limit + 1)
+        .lean<
+          Array<{
+            _id: mongoose.Types.ObjectId;
+            familyId: string;
+            deviceId?: string | null;
+            userAgent?: string | null;
+            lastUsedAt: Date;
+          }>
+        >(),
+      RefreshSessionModel.countDocuments(filter),
+    ]);
+
+    const hasMore = rows.length > input.limit;
+    const items = hasMore ? rows.slice(0, input.limit) : rows;
+    return { items, total, hasMore };
+  }
+
   async deleteById(sessionId: mongoose.Types.ObjectId): Promise<void> {
     await RefreshSessionModel.deleteOne({ _id: sessionId });
   }

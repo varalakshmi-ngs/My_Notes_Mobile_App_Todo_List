@@ -70,6 +70,7 @@ const WEB_LINKING: LinkingOptions<AppStackParamList> = {
       ReminderEditor: 'reminder-editor',
       Notifications: 'notifications-inbox',
       NotificationPreferences: 'notifications',
+      SignedInDevices: 'signed-in-devices',
     },
   } as unknown as LinkingOptions<AppStackParamList>['config'],
 };

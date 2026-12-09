@@ -18,6 +18,7 @@ import { DashboardScreen } from '../features/dashboard/screens/DashboardScreen';
 import { BootstrapScreen } from '../features/foundation/screens/BootstrapScreen';
 import { NotificationsScreen } from '../features/notifications/NotificationsScreen';
 import { ProfileSettingsScreen } from '../features/profile/screens/ProfileSettingsScreen';
+import { SignedInDevicesScreen } from '../features/profile/screens/SignedInDevicesScreen';
 import { NotificationPreferencesScreen } from '../features/reminders/screens/NotificationPreferencesScreen';
 import { ReminderEditorScreen } from '../features/reminders/screens/ReminderEditorScreen';
 import { ReminderListScreen } from '../features/reminders/screens/ReminderListScreen';
@@ -66,6 +67,7 @@ export type AppStackParamList = {
     | { mode: 'edit'; reminderId: string; initialReminder?: ReminderDto };
   Notifications: undefined;
   NotificationPreferences: undefined;
+  SignedInDevices: undefined;
 };
 
 const BootstrapStack = createNativeStackNavigator<BootstrapStackParamList>();
@@ -202,6 +204,11 @@ export function AppNavigator({ enableHealthProbe }: AppNavigatorProps) {
           name="NotificationPreferences"
           component={NotificationPreferencesScreen}
           options={{ title: 'Notification Settings' }}
+        />
+        <AppStack.Screen
+          name="SignedInDevices"
+          component={SignedInDevicesScreen}
+          options={{ title: 'Signed-in devices' }}
         />
       </AppStack.Navigator>
     );

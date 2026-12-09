@@ -36,6 +36,7 @@ import { createApiV1Router } from './routes/index.js';
 import { createReminderRouter } from './routes/reminder.routes.js';
 import { createTaskRouter } from './routes/task.routes.js';
 import { AuthService } from './services/auth.service.js';
+import { UserService } from './services/user.service.js';
 import {
   NotificationService,
   createPushDeliveryAdapter,
@@ -209,7 +210,8 @@ export function createApp(deps: AppDependencies): Application {
     refreshSessionRepository,
     recoveryDelivery,
   });
-  const authController = new AuthController(authService);
+  const userService = new UserService({ userRepository });
+  const authController = new AuthController(authService, userService);
   const authenticate = createAuthenticateMiddleware({
     env,
     userRepository,

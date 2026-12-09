@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
+import { requireAuthUserId } from '../middleware/authorize.js';
 import type { TaskService } from '../services/task.service.js';
-import { ApiError, sendSuccess } from '../utils/ApiError.js';
+import { sendSuccess } from '../utils/ApiError.js';
 import {
   parseIdempotencyKeyHeader,
   parseOptionalIfMatchVersion,
@@ -9,13 +10,6 @@ import {
   type ListTasksQueryInput,
   type UpdateTaskBodyInput,
 } from '../validators/task.validator.js';
-
-function requireAuthUserId(req: Request): string {
-  if (req.auth === undefined) {
-    throw new ApiError(401, 'Authentication required', 'UNAUTHENTICATED');
-  }
-  return req.auth.userId;
-}
 
 export class TaskController {
   constructor(private readonly taskService: TaskService) {}

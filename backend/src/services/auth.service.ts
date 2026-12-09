@@ -1,5 +1,6 @@
 import type { Logger } from 'pino';
 import type { AppEnv } from '../config/env.js';
+import { toSafeSessionDto, type SafeSessionDto } from '../models/RefreshSession.model.js';
 import { toSafeUserDto, type SafeUserDto } from '../models/User.model.js';
 import {
   MAX_ROTATION_HISTORY,
@@ -32,6 +33,16 @@ export interface RefreshTokenBundle {
   tokenType: 'Bearer';
   expiresInSeconds: number;
   refreshExpiresAt: string;
+}
+
+export interface ActiveSessionsPageResult {
+  items: SafeSessionDto[];
+  page: {
+    page: number;
+    limit: number;
+    total: number;
+    hasMore: boolean;
+  };
 }
 
 export interface AuthServiceDependencies {
@@ -405,5 +416,29 @@ export class AuthService {
       },
       'auth_event',
     );
+  }
+
+  async listActiveSessions(input: {
+    userId: string;
+    currentSessionFamilyId?: string;
+    page: number;
+    limit: number;
+  }): Promise<ActiveSessionsPageResult> {
+    const result = await this.sessions.listActiveForUser({
+      userId: input.userId,
+      now: new Date(),
+      page: input.page,
+      limit: input.limit,
+    });
+
+    return {
+      items: result.items.map((session) => toSafeSessionDto(session, input.currentSessionFamilyId)),
+      page: {
+        page: input.page,
+        limit: input.limit,
+        total: result.total,
+        hasMore: result.hasMore,
+      },
+    };
   }
 }

@@ -22,6 +22,7 @@
     "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\" \"openapi/**/*.yaml\"",
     "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" \"openapi/**/*.yaml\"",
     "test": "vitest run",
+    "test:release": "node scripts/runReleaseTests.mjs",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:security": "vitest run tests/security",

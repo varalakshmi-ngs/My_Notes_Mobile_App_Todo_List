@@ -1,6 +1,6 @@
-﻿# Nuhvin To-Do List & Remember Network
+# Nuhvin To-Do List & Remember Network
 
-**Approved v1 Scope** â€” Personal accounts (registration, sign-in, rotating refresh session restoration, logout, password recovery), personal tasks & dashboard summaries with optimistic concurrency control, reminders & recurrence with device-local notifications, and read-only Profile/Settings with per-user local notification preferences.
+**Approved v1 Scope** — Personal accounts (registration, sign-in, rotating refresh session restoration, logout, password recovery), personal tasks & dashboard summaries with optimistic concurrency control, reminders & recurrence with device-local notifications, and read-only Profile/Settings with per-user local notification preferences.
 
 > **Out of v1 scope:** Remote push delivery (`PUSH_DELIVERY_MODE=disabled` in release), offline mutation sync, Remember Network sharing, profile writes, and web client.
 >
@@ -69,13 +69,13 @@ npm run db:indexes
 Run the **API server** and **reminder worker** in two separate terminals:
 
 ```powershell
-# Terminal 1 â€” API Server
+# Terminal 1 — API Server
 cd backend
 npm start
 ```
 
 ```powershell
-# Terminal 2 â€” Durable Reminder Worker
+# Terminal 2 — Durable Reminder Worker
 cd backend
 npm run worker:start
 ```
@@ -111,11 +111,11 @@ Default synthetic presenter account seeded by [backend/scripts/seed_demo.mjs](ba
 
 ### 2.1 Configure API Base URL
 
-1. Copy [mobile-expo/.env.example](mobile-expo/.env.example) to `mobile-expo/.env` (optional â€” if omitted, `mobile-expo/src/config/expoEnv.ts` auto-detects the Metro host IP on port `5000`):
+1. Copy [mobile-expo/.env.example](mobile-expo/.env.example) to `mobile-expo/.env` (optional — if omitted, `mobile-expo/src/config/expoEnv.ts` auto-detects the Metro host IP on port `5000`):
    ```dotenv
    EXPO_PUBLIC_API_BASE_URL=http://<YOUR_LAN_IPV4>:5000
    ```
-   > **Important:** Pass the origin only (no `/api/v1` suffix) â€” `resolveMobileEnvConfig` normalizes origin URLs and all endpoint calls already prepend `/api/v1/...`.
+   > **Important:** Pass the origin only (no `/api/v1` suffix) — `resolveMobileEnvConfig` normalizes origin URLs and all endpoint calls already prepend `/api/v1/...`.
 
 ### 2.2 Windows Firewall & LAN Setup
 
@@ -146,50 +146,7 @@ npm run start
 
 ---
 
-
-### 2.5 Expo Web Local Preview (`mobile-expo/`)
-
-```powershell
-cd mobile-expo
-npm ci
-$env:EXPO_PUBLIC_API_BASE_URL="http://localhost:5000"
-npx expo start --web --port 8081
-```
-
-Open `http://localhost:8081` in your browser. Ensure `CORS_ORIGIN` in `backend/.env` includes `http://localhost:8081`.
-
----
-
-## 3. Verification & Test Commands
-
-```powershell
-# Backend
-cd backend
-npm ci
-npm run format:check
-npm run lint
-npm run typecheck
-npm run openapi:validate
-npm run build
-npm test
-
-# Mobile (shared React Native & unit/component tests)
-cd mobile
-npm ci
-npm run format:check
-npm run lint
-npm run typecheck
-npm test -- --watchAll=false
-
-# Expo Web bundle check
-cd mobile-expo
-npm ci
-npx tsc --noEmit
-npx expo export --platform web --output-dir .expo-verify-web-dist
-```
----
-
-## 4. Native Mobile Baseline Fallback (`mobile/`)
+## 3. Native Mobile Baseline Fallback (`mobile/`)
 
 If running on an Android emulator or USB-connected Android device instead of Expo Go:
 
@@ -211,9 +168,9 @@ npm run android
 
 ---
 
-## 5. Demo Walkthrough & Rehearsal Checklist
+## 4. Demo Walkthrough & Rehearsal Checklist
 
-### Short Presenter Script (5â€“7 Minutes)
+### Short Presenter Script (5–7 Minutes)
 
 1. **Startup Check:** Confirm `GET /health/ready` returns `200` (`database: up`), worker process is polling, and phone scans Expo Go QR cleanly.
 2. **Sign In & Session Restoration:** Sign in as `demo.presenter@nuhvin.example` (`DemoPass1234`), or register a fresh account. Kill/relaunch Expo Go app to show automatic refresh-session restoration without logging in again.
@@ -231,4 +188,3 @@ npm run android
 - [ ] `node scripts/seed_demo.mjs` and `node scripts/smoke_e2e.mjs` succeeded
 - [ ] Laptop LAN IP confirmed (`ipconfig`) and firewall rules open for TCP `5000` & `8081`
 - [ ] Phone connected to same Wi-Fi, Expo Go SDK 58 installed, QR scan loads Dashboard without red-screen errors
-

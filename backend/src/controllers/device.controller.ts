@@ -1,14 +1,8 @@
 import type { Request, Response } from 'express';
+import { requireAuthUserId } from '../middleware/authorize.js';
 import type { NotificationService } from '../services/notification.service.js';
-import { ApiError, sendSuccess } from '../utils/ApiError.js';
+import { sendSuccess } from '../utils/ApiError.js';
 import type { RegisterPushTokenBodyInput } from '../validators/device.validator.js';
-
-function requireAuthUserId(req: Request): string {
-  if (req.auth === undefined) {
-    throw new ApiError(401, 'Authentication required', 'UNAUTHENTICATED');
-  }
-  return req.auth.userId;
-}
 
 export class DeviceController {
   constructor(private readonly notificationService: NotificationService) {}

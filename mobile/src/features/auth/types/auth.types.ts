@@ -43,3 +43,20 @@ export interface AuthLogoutOutcome {
   serverRevoked: boolean;
   notice?: string;
 }
+
+export interface SafeSessionDto {
+  id: string;
+  deviceLabel: string;
+  lastUsedAt: string;
+  isCurrent: boolean;
+}
+
+export interface ActiveSessionsPage {
+  items: SafeSessionDto[];
+  page: {
+    page: number;
+    limit: number;
+    total: number;
+    hasMore: boolean;
+  };
+}

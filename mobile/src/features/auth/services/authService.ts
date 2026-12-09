@@ -4,6 +4,7 @@ import {
 } from '../../../infrastructure/api/apiClient';
 import type { ApiClientResult } from '../../../shared/types/api';
 import type {
+  ActiveSessionsPage,
   AuthTokenBundle,
   RefreshTokenBundle,
   SafeUser,
@@ -129,6 +130,17 @@ export function createAuthService(client: ApiClient = apiClient) {
           retryOnUnauthorized: false,
         },
       );
+    },
+
+    listSessions(
+      params: { page?: number; limit?: number } = {},
+      signal?: AbortSignal,
+    ): Promise<ApiClientResult<ActiveSessionsPage>> {
+      return client.requestV1<ActiveSessionsPage>('/auth/sessions', {
+        method: 'GET',
+        params,
+        signal,
+      });
     },
   };
 }

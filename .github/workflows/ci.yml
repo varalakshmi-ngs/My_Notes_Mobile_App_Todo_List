@@ -69,7 +69,7 @@ jobs:
         env:
           TEST_MONGODB_URI: mongodb://127.0.0.1:27017/nuhvin_ci_test
           REDIS_URL: redis://127.0.0.1:6379
-        run: npm test
+        run: npm run test:release
 
       - name: Audit backend dependencies and generate CycloneDX SBOM
         run: |
@@ -147,10 +147,9 @@ jobs:
           curl -fsS http://127.0.0.1:5000/health/live
           curl -fsS http://127.0.0.1:5000/health/ready
           docker inspect -f '{{.State.Running}}' ci-worker | grep -q true
-          API_BASE_URL=http://127.0.0.1:5000 node backend/scripts/smoke_e2e.mjs
-          docker logs ci-worker | grep -q 'reminder.bullmq_job_received'
-          docker logs ci-worker | grep -q '"dispatchSource":"bullmq_worker"'
-          docker logs ci-worker | grep -q 'reminder.delivered'
+          SMOKE_OUT=$(API_BASE_URL=http://127.0.0.1:5000 node backend/scripts/smoke_e2e.mjs)
+          echo "$SMOKE_OUT"
+          docker logs ci-worker | node backend/scripts/verifySmokeCorrelation.mjs --smoke-json "$SMOKE_OUT"
           docker stop -t 10 ci-worker ci-backend
           docker logs ci-worker | grep -q 'Worker graceful shutdown completed'
 
@@ -219,10 +218,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK (API 36, Build Tools 37.0.0, NDK 27.1.12297006)
+      - name: Setup Android SDK (API 37, Build Tools 37.0.0, NDK 27.1.12297006)
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-36 build-tools;37.0.0 platform-tools ndk;27.1.12297006'
+          packages: 'platforms;android-37 build-tools;37.0.0 platform-tools ndk;27.1.12297006'
 
       - name: Clean install mobile dependencies
         working-directory: mobile
@@ -266,10 +265,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK (API 36, Build Tools 37.0.0, NDK 27.1.12297006)
+      - name: Setup Android SDK (API 37, Build Tools 37.0.0, NDK 27.1.12297006)
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-36 build-tools;37.0.0 platform-tools ndk;27.1.12297006'
+          packages: 'platforms;android-37 build-tools;37.0.0 platform-tools ndk;27.1.12297006'
 
       - name: Clean install mobile dependencies
         working-directory: mobile
@@ -385,5 +384,3 @@ jobs:
           -archivePath build/NuhvinTodo.xcarchive
           DEVELOPMENT_TEAM="$APPLE_TEAM_ID"
           archive
-
-

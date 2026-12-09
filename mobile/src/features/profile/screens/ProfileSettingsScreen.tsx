@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { AppStackParamList } from '../../../app/AppNavigator';
+import { AppIcon } from '../../../shared/components/AppIcon';
 import { ErrorState } from '../../../shared/components/ErrorState';
 import { LoadingState } from '../../../shared/components/LoadingState';
 import { PrimaryButton } from '../../../shared/components/PrimaryButton';
@@ -32,6 +36,8 @@ function getInitials(name: string): string {
 }
 
 export function ProfileSettingsScreen() {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const { user, refreshCurrentUser, signOut } = useAuth();
   const { showToast } = useToast();
   const [refreshingProfile, setRefreshingProfile] = useState(false);
@@ -181,6 +187,31 @@ export function ProfileSettingsScreen() {
 
       <NotificationPreferencesContent />
 
+      <View style={styles.card}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Signed-in devices"
+          accessibilityHint="View active sign-in sessions for this account"
+          onPress={() => navigation.navigate('SignedInDevices')}
+          style={({ pressed }) => [
+            styles.navRow,
+            pressed ? styles.navRowPressed : null,
+          ]}
+          testID="profile-signed-in-devices-btn"
+        >
+          <View style={styles.navIconBox} accessibilityElementsHidden>
+            <AppIcon name="device" size={18} color={COLORS.primary} />
+          </View>
+          <View style={styles.navTextCol}>
+            <Text style={styles.navTitle}>Signed-in devices</Text>
+            <Text style={styles.navSubtitle}>
+              View active sessions on this account
+            </Text>
+          </View>
+          <AppIcon name="chevronRight" size={18} color={COLORS.textMuted} />
+        </Pressable>
+      </View>
+
       <View style={styles.signOutCard}>
         <View style={styles.signOutText}>
           <Text style={styles.signOutTitle}>Session</Text>
@@ -324,6 +355,40 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   signOutHint: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textSecondary,
+  },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    paddingVertical: SPACING.xs,
+  },
+  navRowPressed: {
+    opacity: 0.72,
+  },
+  navIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: RADII.md,
+    borderCurve: 'continuous',
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.primarySoftBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  navTitle: {
+    ...TYPOGRAPHY.label,
+    fontSize: 15,
+    color: COLORS.textPrimary,
+  },
+  navSubtitle: {
     ...TYPOGRAPHY.caption,
     color: COLORS.textSecondary,
   },

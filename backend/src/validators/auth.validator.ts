@@ -117,7 +117,27 @@ export const resetPasswordBodySchema = z
   })
   .strict();
 
+export const SESSION_LIST_DEFAULT_LIMIT = 20;
+export const SESSION_LIST_MAX_LIMIT = 50;
+
+export const listSessionsQuerySchema = z
+  .object({
+    page: z.coerce
+      .number()
+      .int('Page must be an integer')
+      .min(1, 'Page must be at least 1')
+      .default(1),
+    limit: z.coerce
+      .number()
+      .int('Limit must be an integer')
+      .min(1, 'Limit must be at least 1')
+      .max(SESSION_LIST_MAX_LIMIT, `Limit must not exceed ${SESSION_LIST_MAX_LIMIT}`)
+      .default(SESSION_LIST_DEFAULT_LIMIT),
+  })
+  .strict();
+
 export type RegisterBodyInput = z.infer<typeof registerBodySchema>;
+export type ListSessionsQueryInput = z.infer<typeof listSessionsQuerySchema>;
 export type LoginBodyInput = z.infer<typeof loginBodySchema>;
 export type RefreshBodyInput = z.infer<typeof refreshBodySchema>;
 export type LogoutBodyInput = z.infer<typeof logoutBodySchema>;

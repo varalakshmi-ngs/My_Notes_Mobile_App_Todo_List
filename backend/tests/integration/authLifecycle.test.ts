@@ -685,4 +685,121 @@ describe.skipIf(!testMongoUri)('Phase 2 auth lifecycle integration (MongoDB)', (
       spy.mockRestore();
     }
   });
+
+  it('lists active sessions scoped to authenticated user, excludes expired/revoked/rotated duplicates, and clears on reset', async () => {
+    const app = createApp({
+      env: buildEnv(),
+      logger: createLogger('silent'),
+      isDraining: () => false,
+      checkDatabaseReady: () => Promise.resolve(true),
+      recoveryDelivery: delivery,
+    });
+
+    await request(app).post('/api/v1/auth/register').send({
+      name: 'Session User A',
+      email: 'session-a@example.com',
+      password: 'UserAPassword#2026',
+      phone: '+919876543210',
+    });
+    await request(app).post('/api/v1/auth/register').send({
+      name: 'Session User B',
+      email: 'session-b@example.com',
+      password: 'UserBPassword#2026',
+      phone: '+919876543211',
+    });
+
+    const loginA1 = await request(app)
+      .post('/api/v1/auth/login')
+      .set('User-Agent', 'okhttp/4.12.0 Android/14')
+      .send({
+        email: 'session-a@example.com',
+        password: 'UserAPassword#2026',
+        deviceId: 'raw-secret-dev-a1',
+      });
+    const loginA2 = await request(app).post('/api/v1/auth/login').send({
+      email: 'session-a@example.com',
+      password: 'UserAPassword#2026',
+    });
+    const loginB = await request(app)
+      .post('/api/v1/auth/login')
+      .set('User-Agent', 'Mozilla/5.0 Chrome/130.0')
+      .send({
+        email: 'session-b@example.com',
+        password: 'UserBPassword#2026',
+      });
+
+    const a1 = (loginA1.body as { data: { accessToken: string; refreshToken: string } }).data;
+    const a2 = (loginA2.body as { data: { accessToken: string; refreshToken: string } }).data;
+    const b1 = (loginB.body as { data: { accessToken: string; refreshToken: string } }).data;
+
+    // Rotate A1 and ensure no duplicate session row is created
+    const rotatedA1 = await request(app)
+      .post('/api/v1/auth/refresh')
+      .send({ refreshToken: a1.refreshToken });
+    expect(rotatedA1.status).toBe(200);
+    const a1New = (rotatedA1.body as { data: { accessToken: string; refreshToken: string } }).data;
+
+    const listA = await request(app)
+      .get('/api/v1/auth/sessions')
+      .set('Authorization', `Bearer ${a1New.accessToken}`);
+    expect(listA.status).toBe(200);
+    expect(listA.headers['cache-control']).toBe('no-store');
+    const aBody = listA.body as {
+      data: {
+        items: Array<Record<string, unknown>>;
+        page: { page: number; limit: number; total: number; hasMore: boolean };
+      };
+    };
+    expect(aBody.data.items).toHaveLength(2);
+    expect(aBody.data.page.total).toBe(2);
+    expect(aBody.data.items[0]?.deviceLabel).toBe('Android device');
+    expect(aBody.data.items[0]?.isCurrent).toBe(true);
+    expect(aBody.data.items[1]?.deviceLabel).toBe('Unknown device');
+    expect(aBody.data.items[1]?.isCurrent).toBe(false);
+
+    // Ensure no internal/sensitive fields leak
+    const rawJson = JSON.stringify(listA.body);
+    expect(rawJson).not.toContain('tokenHash');
+    expect(rawJson).not.toContain('familyId');
+    expect(rawJson).not.toContain('raw-secret-dev-a1');
+    expect(rawJson).not.toContain('okhttp');
+
+    // User B sees only User B's session
+    const listB = await request(app)
+      .get('/api/v1/auth/sessions')
+      .set('Authorization', `Bearer ${b1.accessToken}`);
+    expect(listB.status).toBe(200);
+    const bBody = listB.body as { data: { items: Array<Record<string, unknown>> } };
+    expect(bBody.data.items).toHaveLength(1);
+    expect(bBody.data.items[0]?.deviceLabel).toBe('Web browser');
+
+    // Logout A2 removes it from active sessions
+    const logoutA2 = await request(app)
+      .post('/api/v1/auth/logout')
+      .send({ refreshToken: a2.refreshToken });
+    expect(logoutA2.status).toBe(204);
+
+    const listAAfterLogout = await request(app)
+      .get('/api/v1/auth/sessions')
+      .set('Authorization', `Bearer ${a1New.accessToken}`);
+    expect(listAAfterLogout.status).toBe(200);
+    expect((listAAfterLogout.body as { data: { items: unknown[] } }).data.items).toHaveLength(1);
+
+    // Password reset revokes remaining session A1
+    await request(app).post('/api/v1/auth/forgot-password').send({
+      email: 'session-a@example.com',
+    });
+    const resetMsg = delivery.getLatestForEmail('session-a@example.com');
+    expect(resetMsg).toBeDefined();
+    const resetRes = await request(app).post('/api/v1/auth/reset-password').send({
+      token: resetMsg!.resetToken,
+      newPassword: 'UserAPassword#2027!',
+    });
+    expect(resetRes.status).toBe(200);
+
+    const listAAfterReset = await request(app)
+      .get('/api/v1/auth/sessions')
+      .set('Authorization', `Bearer ${a1New.accessToken}`);
+    expect(listAAfterReset.status).toBe(401);
+  });
 });

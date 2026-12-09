@@ -1,10 +1,12 @@
 import { Router, type RequestHandler } from 'express';
 import type { AuthController } from '../controllers/auth.controller.js';
+import { authorizeAuthenticatedUser } from '../middleware/authorize.js';
 import type { AuthRateLimiters } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import {
   forgotPasswordBodySchema,
+  listSessionsQuerySchema,
   loginBodySchema,
   logoutBodySchema,
   refreshBodySchema,
@@ -45,7 +47,15 @@ export function createAuthRouter(deps: AuthRouterDependencies): Router {
 
   router.post('/logout', validate({ body: logoutBodySchema }), asyncHandler(controller.logout));
 
-  router.get('/me', authenticate, controller.me);
+  router.get('/me', authenticate, authorizeAuthenticatedUser, asyncHandler(controller.me));
+
+  router.get(
+    '/sessions',
+    authenticate,
+    authorizeAuthenticatedUser,
+    validate({ query: listSessionsQuerySchema }),
+    asyncHandler(controller.listSessions),
+  );
 
   router.post(
     '/forgot-password',

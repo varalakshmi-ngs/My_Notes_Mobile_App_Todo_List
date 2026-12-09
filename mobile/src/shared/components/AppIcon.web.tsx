@@ -64,6 +64,10 @@ const PATHS: Record<AppIconName, string[]> = {
   ],
   shield: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'],
   filter: ['M22 3H2l8 9.46V19l4 2v-8.54L22 3z'],
+  device: [
+    'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z',
+    'M12 18h.01',
+  ],
 };
 
 export function AppIcon({

@@ -1,8 +1,11 @@
 import type { Request, Response } from 'express';
+import { requireAuthUserId } from '../middleware/authorize.js';
 import type { AuthService } from '../services/auth.service.js';
+import type { UserService } from '../services/user.service.js';
 import { ApiError, sendSuccess } from '../utils/ApiError.js';
 import type {
   ForgotPasswordBodyInput,
+  ListSessionsQueryInput,
   LoginBodyInput,
   LogoutBodyInput,
   RefreshBodyInput,
@@ -16,7 +19,10 @@ function setNoStoreHeaders(res: Response): void {
 }
 
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly userService?: UserService,
+  ) {}
 
   register = async (req: Request, res: Response): Promise<void> => {
     const body = req.body as RegisterBodyInput;
@@ -85,16 +91,41 @@ export class AuthController {
     res.status(204).send();
   };
 
-  me = (req: Request, res: Response): void => {
+  me = async (req: Request, res: Response): Promise<void> => {
     if (req.auth === undefined) {
       throw new ApiError(401, 'Authentication required', 'UNAUTHENTICATED');
     }
+
+    const user =
+      this.userService !== undefined
+        ? await this.userService.getCurrentProfile(req.auth.userId)
+        : req.auth.user;
 
     setNoStoreHeaders(res);
     sendSuccess(res, {
       statusCode: 200,
       message: 'Current user fetched successfully',
-      data: { user: req.auth.user },
+      data: { user },
+    });
+  };
+
+  listSessions = async (req: Request, res: Response): Promise<void> => {
+    const userId = requireAuthUserId(req);
+    const query = res.locals.validatedQuery as ListSessionsQueryInput;
+    const result = await this.authService.listActiveSessions({
+      userId,
+      ...(req.auth?.sessionFamilyId !== undefined
+        ? { currentSessionFamilyId: req.auth.sessionFamilyId }
+        : {}),
+      page: query.page,
+      limit: query.limit,
+    });
+
+    setNoStoreHeaders(res);
+    sendSuccess(res, {
+      statusCode: 200,
+      message: 'Active sessions fetched successfully',
+      data: result,
     });
   };
 

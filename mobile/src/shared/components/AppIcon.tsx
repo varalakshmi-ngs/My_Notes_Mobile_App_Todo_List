@@ -24,6 +24,7 @@ export type AppIconName =
   | 'refresh'
   | 'logout'
   | 'shield'
+  | 'device'
   | 'filter';
 
 export interface AppIconProps {
@@ -490,6 +491,35 @@ export function AppIcon({
         >
           <View style={lid} />
           <View style={bin} />
+        </View>
+      );
+    }
+    case 'device': {
+      const frameStyle: ViewStyle = {
+        width: size * 0.54,
+        height: size * 0.82,
+        borderRadius: 3.5,
+        borderWidth: stroke,
+        borderColor: color,
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        paddingBottom: size * 0.1,
+      };
+      const dotStyle: ViewStyle = {
+        width: size * 0.14,
+        height: stroke,
+        borderRadius: 1,
+        backgroundColor: color,
+      };
+      return (
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.box, boxStyle]}
+        >
+          <View style={frameStyle}>
+            <View style={dotStyle} />
+          </View>
         </View>
       );
     }

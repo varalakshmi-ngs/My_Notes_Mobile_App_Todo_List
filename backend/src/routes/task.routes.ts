@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import type { TaskController } from '../controllers/task.controller.js';
+import { authorizeAuthenticatedUser } from '../middleware/authorize.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import {
@@ -20,7 +21,7 @@ export function createTaskRouter(deps: TaskRouterDependencies): Router {
   const router = Router();
   const { controller, authenticate } = deps;
 
-  router.use(authenticate);
+  router.use(authenticate, authorizeAuthenticatedUser);
 
   router.post('/', validate({ body: createTaskBodySchema }), asyncHandler(controller.create));
 
