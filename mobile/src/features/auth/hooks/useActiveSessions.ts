@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import type { NormalizedApiError } from '../../../shared/types/api';
 import { createAuthService } from '../services/authService';
 import type { ActiveSessionsPage } from '../types/auth.types';
@@ -25,22 +25,32 @@ export function useActiveSessions(
   const { client, user, status } = useAuth();
   const authService = useMemo(() => createAuthService(client), [client]);
   const isAuthenticated = status === 'authenticated' && user !== null;
+  const initialPage = params.page ?? 1;
+  const limit = params.limit ?? 20;
 
-  return useQuery<ActiveSessionsPage, ActiveSessionsQueryError>({
-    queryKey: [
-      ...activeSessionsQueryKey(user?.id),
-      params.page ?? 1,
-      params.limit ?? 20,
-    ],
+  return useInfiniteQuery<
+    ActiveSessionsPage,
+    ActiveSessionsQueryError,
+    { pages: ActiveSessionsPage[]; pageParams: number[] },
+    readonly [string, string, string, number, number],
+    number
+  >({
+    queryKey: [...activeSessionsQueryKey(user?.id), initialPage, limit],
+    initialPageParam: initialPage,
     enabled: isAuthenticated,
     staleTime: 0,
     gcTime: 60_000,
-    queryFn: async ({ signal }) => {
-      const res = await authService.listSessions(params, signal);
+    queryFn: async ({ pageParam, signal }) => {
+      const res = await authService.listSessions(
+        { page: pageParam, limit },
+        signal,
+      );
       if (!res.ok) {
         throw new ActiveSessionsQueryError(res);
       }
       return res.data;
     },
+    getNextPageParam: lastPage =>
+      lastPage.page.hasMore ? lastPage.page.page + 1 : undefined,
   });
 }

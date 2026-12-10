@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AppIcon } from '../../../shared/components/AppIcon';
 import { EmptyState } from '../../../shared/components/EmptyState';
@@ -20,7 +20,19 @@ import { useActiveSessions } from '../../auth/hooks/useActiveSessions';
 
 export function SignedInDevicesScreen() {
   const sessionsQuery = useActiveSessions({ page: 1, limit: 20 });
-  const sessions = sessionsQuery.data?.items ?? [];
+  const sessions = useMemo(() => {
+    const seen = new Set<string>();
+    const items = [];
+    for (const page of sessionsQuery.data?.pages ?? []) {
+      for (const item of page.items) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          items.push(item);
+        }
+      }
+    }
+    return items;
+  }, [sessionsQuery.data]);
 
   return (
     <ScreenLayout testID="signed-in-devices-screen">
@@ -48,7 +60,7 @@ export function SignedInDevicesScreen() {
           message="Loading active sessions…"
           testID="signed-in-devices-loading"
         />
-      ) : sessionsQuery.isError ? (
+      ) : sessionsQuery.isError && sessions.length === 0 ? (
         <ErrorState
           title="Couldn’t load signed-in devices"
           message={mapApiErrorToSafeMessage(
@@ -113,6 +125,39 @@ export function SignedInDevicesScreen() {
               </View>
             );
           })}
+
+          {sessionsQuery.hasNextPage ? (
+            <View style={styles.footer}>
+              {sessionsQuery.isFetchNextPageError && sessionsQuery.error ? (
+                <Text
+                  style={styles.loadMoreError}
+                  testID="signed-in-devices-load-more-error"
+                >
+                  {mapApiErrorToSafeMessage(
+                    sessionsQuery.error.apiError,
+                    'profile',
+                  )}
+                </Text>
+              ) : null}
+              <PrimaryButton
+                label={
+                  sessionsQuery.isFetchingNextPage
+                    ? 'Loading more…'
+                    : sessionsQuery.isFetchNextPageError
+                    ? 'Retry loading more'
+                    : 'Load more'
+                }
+                variant="secondary"
+                size="sm"
+                loading={sessionsQuery.isFetchingNextPage}
+                disabled={sessionsQuery.isFetchingNextPage}
+                onPress={() => {
+                  sessionsQuery.fetchNextPage().catch(() => undefined);
+                }}
+                testID="signed-in-devices-load-more-btn"
+              />
+            </View>
+          ) : null}
         </View>
       )}
     </ScreenLayout>
@@ -167,5 +212,15 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.caption,
     color: COLORS.textSecondary,
     flexShrink: 1,
+  },
+  footer: {
+    marginTop: SPACING.sm,
+    gap: SPACING.xs,
+    alignItems: 'center',
+  },
+  loadMoreError: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.errorText,
+    textAlign: 'center',
   },
 });

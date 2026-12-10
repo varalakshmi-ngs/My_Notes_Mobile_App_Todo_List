@@ -580,4 +580,219 @@ describe('Profile & Settings -> Signed-in devices flow', () => {
     });
     expect(screen.queryByTestId('session-card-sess-a1')).toBeNull();
   });
+
+  it('loads subsequent pages when hasMore is true, deduplicates rows, and retries failed next-page requests', async () => {
+    const page1Items: SafeSessionDto[] = Array.from({ length: 20 }, (_, i) => ({
+      id: `sess-${i + 1}`,
+      deviceLabel: i === 0 ? 'Android device' : `Web browser`,
+      lastUsedAt: new Date(Date.UTC(2026, 11, 10, 12, 0 - i)).toISOString(),
+      isCurrent: i === 0,
+    }));
+    const page2Items: SafeSessionDto[] = [
+      page1Items[19], // overlap to verify deduplication
+      {
+        id: 'sess-21',
+        deviceLabel: 'Unknown device',
+        lastUsedAt: '2026-12-09T09:00:00.000Z',
+        isCurrent: false,
+      },
+      {
+        id: 'sess-22',
+        deviceLabel: 'Web browser',
+        lastUsedAt: '2026-12-09T08:00:00.000Z',
+        isCurrent: false,
+      },
+    ];
+
+    let failPage2Once = true;
+
+    const adapter: AxiosAdapter = async config => {
+      const url = config.url ?? '';
+      if (url.endsWith('/auth/refresh')) {
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config: makeConfig(),
+          data: {
+            success: true,
+            message: 'Refreshed',
+            data: {
+              accessToken: 'access-paginated',
+              refreshToken: 'refresh-paginated-next-token-0123456789abcdef',
+              tokenType: 'Bearer',
+              expiresInSeconds: 900,
+              refreshExpiresAt: '2027-01-01T00:00:00.000Z',
+            },
+          },
+        };
+      }
+      if (url.endsWith('/auth/me')) {
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config: makeConfig(),
+          data: {
+            success: true,
+            message: 'OK',
+            data: {
+              user: {
+                id: 'user-p',
+                name: 'Paginated User',
+                email: 'paginated@example.com',
+                timezone: 'UTC',
+                role: 'user',
+                accountStatus: 'active',
+                createdAt: '2026-12-01T00:00:00.000Z',
+              },
+            },
+          },
+        };
+      }
+      if (url.includes('/tasks') || url.includes('/reminders')) {
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config: makeConfig(),
+          data: {
+            success: true,
+            message: 'OK',
+            data: {
+              items: [],
+              page: {
+                limit: 20,
+                hasMore: false,
+                nextCursor: null,
+                sort: 'createdAt_desc',
+              },
+            },
+          },
+        };
+      }
+      if (url.endsWith('/auth/sessions')) {
+        const requestedPage = Number(
+          (config.params as { page?: number } | undefined)?.page ?? 1,
+        );
+        if (requestedPage === 2) {
+          if (failPage2Once) {
+            failPage2Once = false;
+            return {
+              status: 503,
+              statusText: 'Service Unavailable',
+              headers: {},
+              config: makeConfig(),
+              data: {
+                success: false,
+                error: {
+                  code: 'SERVICE_UNAVAILABLE',
+                  message: 'Temporary outage',
+                },
+                requestId: 'req-page2-fail',
+              },
+            };
+          }
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config: makeConfig(),
+            data: {
+              success: true,
+              message: 'OK',
+              data: {
+                items: page2Items,
+                page: { page: 2, limit: 20, total: 22, hasMore: false },
+              },
+            },
+          };
+        }
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config: makeConfig(),
+          data: {
+            success: true,
+            message: 'OK',
+            data: {
+              items: page1Items,
+              page: { page: 1, limit: 20, total: 22, hasMore: true },
+            },
+          },
+        };
+      }
+      throw new Error(`Unhandled request: ${config.method} ${url}`);
+    };
+
+    const storage = new MockStorage({
+      refreshToken: 'refresh-paginated-init-token-0123456789abcdef',
+      refreshExpiresAt: '2027-01-01T00:00:00.000Z',
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const client = new ApiClient({ env: testEnv, httpAdapter: adapter });
+    const notifAdapter = new MockNotificationAdapter();
+
+    const screen = await render(
+      <AppProviders
+        client={client}
+        storage={storage}
+        queryClient={queryClient}
+        notificationAdapter={notifAdapter}
+      >
+        <AppNavigator />
+      </AppProviders>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('dashboard-screen')).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('tab-profile'));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-signed-in-devices-btn')).toBeTruthy();
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('profile-signed-in-devices-btn'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('session-card-sess-1')).toBeTruthy();
+      expect(screen.getByTestId('session-card-sess-20')).toBeTruthy();
+      expect(
+        screen.getByTestId('signed-in-devices-load-more-btn'),
+      ).toBeTruthy();
+    });
+
+    // First next-page attempt fails -> inline error shown, page 1 stays visible
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('signed-in-devices-load-more-btn'));
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('signed-in-devices-load-more-error'),
+      ).toBeTruthy();
+      expect(screen.getByTestId('session-card-sess-1')).toBeTruthy();
+    });
+
+    // Retry next page -> appends sess-21 & sess-22, deduplicates sess-20, hides Load more
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('signed-in-devices-load-more-btn'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('session-card-sess-21')).toBeTruthy();
+      expect(screen.getByTestId('session-card-sess-22')).toBeTruthy();
+      expect(
+        screen.queryByTestId('signed-in-devices-load-more-btn'),
+      ).toBeNull();
+    });
+    expect(screen.getAllByTestId('session-card-sess-20')).toHaveLength(1);
+  });
 });
